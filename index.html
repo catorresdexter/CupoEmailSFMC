@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Email Tracker Pro - Cloud Sync</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        .progress-bar { transition: width 0.6s cubic-bezier(0.4, 0, 0.2, 1); }
+        .loading-overlay {
+            display: flex;
+            position: fixed;
+            inset: 0;
+            background: rgba(255, 255, 255, 0.8);
+            z-index: 100;
+            align-items: center;
+            justify-content: center;
+            backdrop-filter: blur(4px);
+        }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen font-sans text-slate-900">
+
+    <!-- Pantalla de carga -->
+    <div id="loader" class="loading-overlay">
+        <div class="flex flex-col items-center">
+            <div class="animate-spin rounded-full h-12 w-12 border-b-2 border-indigo-600"></div>
+            <p class="mt-4 text-slate-600 font-medium">Sincronizando datos...</p>
+        </div>
+    </div>
+
+    <div class="max-w-6xl mx-auto p-4 md:p-8">
+        <!-- Header Section -->
+        <header class="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div>
+                <h1 class="text-3xl font-extrabold text-slate-800 tracking-tight">Control de Envíos</h1>
+                <p class="text-slate-500">Monitoreo colaborativo del cupo mensual de 28M</p>
+            </div>
+            
+            <div class="flex flex-col md:flex-row items-center gap-4">
+                <!-- Selector de Mes -->
+                <div class="bg-white px-4 py-2 rounded-xl border border-slate-200 shadow-sm flex items-center gap-3">
+                    <label class="text-xs font-bold text-slate-400 uppercase">Mes de consulta:</label>
+                    <input type="month" id="monthSelector" class="bg-transparent border-none outline-none font-bold text-slate-700 cursor-pointer">
+                </div>
+
+                <div id="userBadge" class="hidden bg-white px-4 py-2 rounded-full border border-slate-200 shadow-sm flex items-center gap-2">
+                    <div class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></div>
+                    <span class="text-xs font-mono text-slate-500" id="userIdDisplay">Conectado</span>
+                </div>
+            </div>
+        </header>
+
+        <!-- Stats Grid -->
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-8">
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Cupo Mensual</p>
+                <p class="text-2xl font-black text-slate-800">28,000,000</p>
+            </div>
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Total del Mes</p>
+                <p id="totalSent" class="text-2xl font-black text-indigo-600">0</p>
+            </div>
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">% Utilizado</p>
+                <p id="percentUsed" class="text-2xl font-black text-slate-800">0%</p>
+            </div>
+            <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm">
+                <p class="text-xs font-bold text-slate-400 uppercase tracking-wider">Restante</p>
+                <p id="available" class="text-2xl font-black text-emerald-600">28M</p>
+            </div>
+        </div>
+
+        <!-- Progress Visual -->
+        <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm mb-8">
+            <div class="flex justify-between items-end mb-2">
+                <span id="currentMonthName" class="text-sm font-bold text-slate-600 uppercase tracking-tighter italic">Consumo Periodo</span>
+                <span id="progressLabel" class="text-sm font-medium text-slate-500">0 / 28,000,000</span>
+            </div>
+            <div class="w-full bg-slate-100 rounded-full h-6 p-1 border border-slate-200">
+                <div id="progressBar" class="progress-bar h-full bg-indigo-500 rounded-full" style="width: 0%"></div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <!-- Formulario -->
+            <div class="lg:col-span-4">
+                <div class="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm sticky top-8">
+                    <h2 class="text-lg font-bold text-slate-800 mb-6 flex items-center gap-2">
+                        <svg class="w-5 h-5 text-indigo-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+                        Nuevo Registro
+                    </h2>
+                    <div class="space-y-4">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Fecha de Envío</label>
+                            <input type="date" id="formDate" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Marca (Brand)</label>
+                            <input type="text" id="formBrand" placeholder="Ej: Dexter" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-500 uppercase mb-1">Cantidad de Mails</label>
+                            <input type="number" id="formAmount" placeholder="0" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 focus:ring-2 focus:ring-indigo-500 outline-none transition-all">
+                        </div>
+                        <button id="saveBtn" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-4 rounded-xl shadow-lg shadow-indigo-200 transition-all active:scale-95 flex items-center justify-center gap-2">
+                            Guardar en la Nube
+                        </button>
+                    </div>
+                    <p class="mt-4 text-[10px] text-slate-400 text-center uppercase font-medium leading-relaxed">
+                        Nota: El registro se sumará automáticamente al cupo del mes seleccionado en la fecha de envío.
+                    </p>
+                </div>
+            </div>
+
+            <!-- Tabla de Datos -->
+            <div class="lg:col-span-8">
+                <div class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+                    <div class="p-6 border-b border-slate-100 flex justify-between items-center bg-slate-50/50">
+                        <h2 class="font-bold text-slate-800">Historial del Periodo</h2>
+                        <span id="recordCount" class="text-xs font-bold bg-slate-200 text-slate-600 px-2 py-1 rounded">0 registros</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full">
+                            <thead>
+                                <tr class="text-left text-xs font-bold text-slate-400 uppercase tracking-widest border-b border-slate-100">
+                                    <th class="px-6 py-4">Fecha</th>
+                                    <th class="px-6 py-4">Brand</th>
+                                    <th class="px-6 py-4">Cantidad</th>
+                                    <th class="px-6 py-4 text-right">Acción</th>
+                                </tr>
+                            </thead>
+                            <tbody id="dataTable" class="divide-y divide-slate-50">
+                                <!-- Filas dinámicas -->
+                            </tbody>
+                        </table>
+                    </div>
+                    <div id="noData" class="p-20 text-center hidden">
+                        <div class="bg-slate-50 w-16 h-16 rounded-full flex items-center justify-center mx-auto mb-4">
+                            <svg class="w-8 h-8 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 13V6a2-2 0 00-2-2H6a2-2 0 00-2 2v7m16 0v5a2-2 0 01-2 2H6a2-2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"></path></svg>
+                        </div>
+                        <p class="text-slate-400 font-medium">No hay envíos registrados para este mes.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getFirestore, collection, addDoc, deleteDoc, doc, onSnapshot, query } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+
+        // Configuración Global
+        const firebaseConfig = JSON.parse(__firebase_config);
+        const appId = typeof __app_id !== 'undefined' ? __app_id : 'email-tracker-default';
+        const QUOTA = 28000000;
+
+        // Inicialización
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+        const auth = getAuth(app);
+        
+        const loader = document.getElementById('loader');
+        const dataTable = document.getElementById('dataTable');
+        const noData = document.getElementById('noData');
+        const monthSelector = document.getElementById('monthSelector');
+        
+        let currentUser = null;
+        let allLogs = [];
+
+        // Inicializar Selector de Mes con el mes actual
+        const now = new Date();
+        const currentMonthString = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+        monthSelector.value = currentMonthString;
+
+        // Autenticación
+        const initAuth = async () => {
+            try {
+                if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) {
+                    await signInWithCustomToken(auth, __initial_auth_token);
+                } else {
+                    await signInAnonymously(auth);
+                }
+            } catch (err) {
+                console.error("Error de autenticación:", err);
+            }
+        };
+
+        onAuthStateChanged(auth, (user) => {
+            if (user) {
+                currentUser = user;
+                document.getElementById('userBadge').classList.remove('hidden');
+                document.getElementById('userIdDisplay').innerText = `ID: ${user.uid.substring(0, 8)}...`;
+                setupRealtimeListener();
+            }
+        });
+
+        // Escucha de datos en tiempo real
+        function setupRealtimeListener() {
+            if (!currentUser) return;
+            const dataRef = collection(db, 'artifacts', appId, 'public', 'data', 'mail_logs');
+
+            onSnapshot(dataRef, (snapshot) => {
+                allLogs = [];
+                snapshot.forEach(doc => allLogs.push({ id: doc.id, ...doc.data() }));
+                
+                // Procesar visualización inicial
+                filterAndRender();
+                loader.style.display = 'none';
+            }, (error) => {
+                console.error("Error en tiempo real:", error);
+                loader.style.display = 'none';
+            });
+        }
+
+        // Filtrar datos según el mes seleccionado en la UI
+        function filterAndRender() {
+            const selectedMonth = monthSelector.value; // Formato YYYY-MM
+            
+            // Filtramos en memoria (Protocol Rule 2)
+            const filteredLogs = allLogs.filter(log => log.date.startsWith(selectedMonth));
+            
+            // Ordenar por fecha descendente
+            filteredLogs.sort((a, b) => new Date(b.date) - new Date(a.date));
+            
+            renderLogs(filteredLogs);
+            
+            // Actualizar nombre del mes en la UI
+            const [year, month] = selectedMonth.split('-');
+            const dateObj = new Date(year, month - 1);
+            document.getElementById('currentMonthName').innerText = `Consumo ${dateObj.toLocaleString('es-ES', { month: 'long', year: 'numeric' })}`;
+        }
+
+        function renderLogs(logs) {
+            dataTable.innerHTML = '';
+            let total = 0;
+
+            if (logs.length === 0) {
+                noData.classList.remove('hidden');
+                document.getElementById('recordCount').innerText = "0 registros";
+            } else {
+                noData.classList.add('hidden');
+                document.getElementById('recordCount').innerText = `${logs.length} registros`;
+                
+                logs.forEach(log => {
+                    total += Number(log.amount);
+                    const row = document.createElement('tr');
+                    row.className = "hover:bg-slate-50 transition-colors";
+                    row.innerHTML = `
+                        <td class="px-6 py-4 text-sm text-slate-600 font-medium">${formatDate(log.date)}</td>
+                        <td class="px-6 py-4 text-sm font-bold text-slate-800">${log.brand}</td>
+                        <td class="px-6 py-4 text-sm font-mono text-indigo-600">${Number(log.amount).toLocaleString()}</td>
+                        <td class="px-6 py-4 text-right">
+                            <button class="delete-btn text-slate-300 hover:text-red-500 transition-colors" data-id="${log.id}">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
+                            </button>
+                        </td>
+                    `;
+                    dataTable.appendChild(row);
+                });
+            }
+
+            updateStats(total);
+            
+            document.querySelectorAll('.delete-btn').forEach(btn => {
+                btn.onclick = () => deleteLog(btn.dataset.id);
+            });
+        }
+
+        function updateStats(total) {
+            const percent = ((total / QUOTA) * 100).toFixed(2);
+            const available = QUOTA - total;
+
+            document.getElementById('totalSent').innerText = total.toLocaleString();
+            document.getElementById('percentUsed').innerText = percent + '%';
+            document.getElementById('available').innerText = (available > 0 ? available.toLocaleString() : "0");
+            document.getElementById('progressLabel').innerText = `${total.toLocaleString()} / 28,000,000`;
+            
+            const bar = document.getElementById('progressBar');
+            bar.style.width = Math.min(percent, 100) + '%';
+
+            if (percent > 90) bar.className = "progress-bar h-full bg-red-500 rounded-full";
+            else if (percent > 75) bar.className = "progress-bar h-full bg-orange-500 rounded-full";
+            else bar.className = "progress-bar h-full bg-indigo-500 rounded-full";
+        }
+
+        // Cambio de mes manual
+        monthSelector.onchange = () => filterAndRender();
+
+        // Acciones
+        window.deleteLog = async (id) => {
+            if (!confirm("¿Eliminar este registro de la nube?")) return;
+            try {
+                await deleteDoc(doc(db, 'artifacts', appId, 'public', 'data', 'mail_logs', id));
+            } catch (err) {
+                console.error(err);
+            }
+        };
+
+        document.getElementById('saveBtn').onclick = async () => {
+            const date = document.getElementById('formDate').value;
+            const brand = document.getElementById('formBrand').value.trim();
+            const amount = document.getElementById('formAmount').value;
+
+            if (!date || !brand || !amount) {
+                alert("Completa todos los campos.");
+                return;
+            }
+
+            try {
+                document.getElementById('saveBtn').disabled = true;
+                
+                await addDoc(collection(db, 'artifacts', appId, 'public', 'data', 'mail_logs'), {
+                    date,
+                    brand,
+                    amount: Number(amount),
+                    createdAt: new Date().toISOString(),
+                    userId: currentUser.uid
+                });
+
+                document.getElementById('formBrand').value = '';
+                document.getElementById('formAmount').value = '';
+                
+                // Si el usuario guarda algo de otro mes, forzar la vista a ese mes para ver el cambio
+                const entryMonth = date.substring(0, 7);
+                if (entryMonth !== monthSelector.value) {
+                    monthSelector.value = entryMonth;
+                    filterAndRender();
+                }
+            } catch (err) {
+                alert("Error: " + err.message);
+            } finally {
+                document.getElementById('saveBtn').disabled = false;
+            }
+        };
+
+        function formatDate(d) {
+            const date = new Date(d + 'T00:00:00');
+            return date.toLocaleDateString('es-ES', { day: '2-digit', month: 'short' });
+        }
+
+        document.getElementById('formDate').valueAsDate = new Date();
+        initAuth();
+    </script>
+</body>
+</html>
